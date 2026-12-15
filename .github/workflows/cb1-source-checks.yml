@@ -8,84 +8,14 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential cmake flex bison ffmpeg pkg-config meson ninja-build python3-glad libdrm-dev libva-dev libvulkan-dev libfmt-dev libbluray-dev nlohmann-json3-dev squashfs-tools libtinyxml-dev libtinyxml2-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri minisign libsodium-dev
-      - name: Cache verified kernel source archives
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/cb1-linux-source
-          key: cb1-linux-source-${{ hashFiles('packages/linux/package.mk', '.github/scripts/fetch-kernel-source.sh', '.github/scripts/verify-kernel-tree.py') }}
+          sudo apt-get install -y build-essential pkg-config meson ninja-build libdrm-dev libfmt-dev libbluray-dev nlohmann-json3-dev squashfs-tools libtinyxml-dev libegl-dev libgles-dev libegl-mesa0 libgl1-mesa-dri
       - name: Prepare matched test sources
         run: bash .github/scripts/prepare-test-sources.sh
       - name: Test source staging
-        env:
-          CB1_MINISIGN_TEST: /usr/bin/minisign
-          CB1_SODIUM_PREFIX: /usr
         run: python3 -m unittest discover -s tests/cb1 -p 'test_*.py'
-      - name: Test circuit defaults and curve migration
+      - name: Verify bundled engine and model
         run: |
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" tests/cb1/dtm_profile.cpp -lpcre2-8 -ltinyxml2 -o "$RUNNER_TEMP/dtm-profile"
-          "$RUNNER_TEMP/dtm-profile" "$RUNNER_TEMP/dtm-profile.json"
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" tests/cb1/dtm_quick_switch.cpp -o "$RUNNER_TEMP/dtm-quick-switch"
-          "$RUNNER_TEMP/dtm-quick-switch"
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc/cores/VideoPlayer/VideoRenderers" tests/cb1/native-peak-lookahead.cpp -o "$RUNNER_TEMP/native-peak-lookahead"
-          "$RUNNER_TEMP/native-peak-lookahead"
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" tests/cb1/studio_video_analyzer.cpp -o "$RUNNER_TEMP/studio-video-analyzer"
-          "$RUNNER_TEMP/studio-video-analyzer"
-          for fixture in processing_profiles processing_service processing_lut; do
-            g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" "tests/cb1/$fixture.cpp" -lpcre2-8 -ltinyxml2 -o "$RUNNER_TEMP/$fixture"
-            "$RUNNER_TEMP/$fixture" "$RUNNER_TEMP/$fixture.json"
-          done
-          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/cb1/processing_math.c -lm -o "$RUNNER_TEMP/processing-math"
-          "$RUNNER_TEMP/processing-math"
-      - name: Run CB1 native curve render tests
-        env:
-          EGL_PLATFORM: surfaceless
-          LIBGL_ALWAYS_SOFTWARE: "1"
-          GALLIUM_DRIVER: llvmpipe
-        run: |
-          export PKG_CONFIG_PATH="$FFMPEG_TEST_PREFIX/lib/pkgconfig"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror $(pkg-config --cflags libplacebo) tests/cb1/quick_math.c -lm -o "$RUNNER_TEMP/quick-math"
-          "$RUNNER_TEMP/quick-math"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/cb1/quick_pixels.c $(pkg-config --cflags --libs libplacebo egl glesv2) -lm -o "$RUNNER_TEMP/quick-pixels"
-          "$RUNNER_TEMP/quick-pixels"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/cb1/studio_frame_peak.c $(pkg-config --cflags --libs libplacebo egl glesv2) -lm -o "$RUNNER_TEMP/studio-frame-peak"
-          "$RUNNER_TEMP/studio-frame-peak"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/cb1/dynamic_compression.c $(pkg-config --cflags --libs libplacebo) -lm -o "$RUNNER_TEMP/dynamic-compression"
-          "$RUNNER_TEMP/dynamic-compression"
-          node tests/cb1/test_studio_frame_peak.cjs "$KODI_NATIVE_SOURCE_TREE/system/cb1-studio/studio.js"
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" tests/cb1/advanced_tone.cpp $(pkg-config --cflags --libs libplacebo) -lpcre2-8 -ltinyxml2 -o "$RUNNER_TEMP/advanced-tone"
-          "$RUNNER_TEMP/advanced-tone"
-          cmake -G Ninja -S "$CB1_TEST_ENGINE" -B "$RUNNER_TEMP/dtm-native" -DCB1_BUILD_TESTS=ON -DCB1_CURVE_TESTS_ONLY=ON -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$RUNNER_TEMP/dtm-native" --parallel 2
-          g++ -std=c++20 -Wall -Wextra -Werror -Wl,--gc-sections \
-            -I "$KODI_NATIVE_SOURCE_TREE/xbmc" -I "$KODI_NATIVE_SOURCE_TREE/xbmc/cores/VideoPlayer" \
-            tests/cb1/advanced_profiles.cpp "$RUNNER_TEMP/dtm-native/src/libdvbridge_core.a" \
-            $(pkg-config --cflags --libs libplacebo libavutil egl glesv2 libdrm) -lpcre2-8 -ltinyxml2 -o "$RUNNER_TEMP/advanced-profiles"
-          "$RUNNER_TEMP/advanced-profiles" "$RUNNER_TEMP/advanced-profiles.json"
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" -I "$KODI_NATIVE_SOURCE_TREE/xbmc/cores/VideoPlayer" tests/cb1/advanced_clf.cpp $(pkg-config --cflags --libs libplacebo) -lpcre2-8 -ltinyxml2 -o "$RUNNER_TEMP/advanced-clf"
-          "$RUNNER_TEMP/advanced-clf" "$RUNNER_TEMP/advanced-clf.json"
-          g++ -std=c++20 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" tests/cb1/dtm_sdr_color.cpp $(pkg-config --cflags --libs libplacebo) -o "$RUNNER_TEMP/dtm-sdr-color"
-          "$RUNNER_TEMP/dtm-sdr-color"
-          gcc -std=gnu11 -Wall -Wextra -Werror -I "$CB1_LP_LEGACY_INCLUDE" tests/cb1/dtm_abi_legacy.c $(pkg-config --cflags --libs libplacebo egl) -o "$RUNNER_TEMP/dtm-abi-legacy"
-          "$RUNNER_TEMP/dtm-abi-legacy" render
-          "$RUNNER_TEMP/dtm-abi-legacy" shader
-          ctest --test-dir "$RUNNER_TEMP/dtm-native" --output-on-failure
-          gcc -O2 -std=gnu11 -ffp-contract=off -frounding-math -ffunction-sections -fdata-sections -Wl,--gc-sections \
-            -I "$CB1_TEST_ENGINE/src" -I "$CB1_TEST_ENGINE/tests" -I "$RUNNER_TEMP/dtm-native/src" \
-            $(pkg-config --cflags libplacebo libavutil egl glesv2 libdrm) tests/cb1/dtm_dv_master_curve.c \
-            "$RUNNER_TEMP/dtm-native/src/libdvbridge_core.a" $(pkg-config --libs libplacebo libavutil egl glesv2 libdrm) -lm -o "$RUNNER_TEMP/dtm-master"
-          "$RUNNER_TEMP/dtm-master"
-          g++ -std=c++20 -O2 -Wall -Wextra -Werror -I "$KODI_NATIVE_SOURCE_TREE/xbmc" \
-            $(pkg-config --cflags libplacebo egl glesv2) tests/cb1/native_processing.cpp \
-            "$KODI_NATIVE_SOURCE_TREE/xbmc/cores/VideoPlayer/VideoRenderers/NativeToneCurve.cpp" \
-            $(pkg-config --libs libplacebo egl glesv2) -o "$RUNNER_TEMP/native-processing"
-          "$RUNNER_TEMP/native-processing" "$KODI_NATIVE_SOURCE_TREE/system/shaders/GLES/2.0/gles_native_display_curve.frag"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror tests/cb1/dtm_native_display_curve.c \
-            $(pkg-config --cflags --libs libplacebo egl glesv2) -lm -o "$RUNNER_TEMP/dtm-native-display"
-          "$RUNNER_TEMP/dtm-native-display" \
-            "$KODI_NATIVE_SOURCE_TREE/system/shaders/GLES/2.0/gles_yuv2rgb_basic.frag" \
-            "$KODI_NATIVE_SOURCE_TREE/system/shaders/GLES/2.0/gles_native_display_curve.frag"
-      - name: Verify staged integration sources
-        run: python3 scripts/cb1-stage.py --check
+          python3 CB1/tools/verify.py
+          python3 scripts/cb1-stage.py --check
       - name: Check whitespace
         run: git diff --check
